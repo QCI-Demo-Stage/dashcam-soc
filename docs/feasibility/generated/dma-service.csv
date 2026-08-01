@@ -1,0 +1,59 @@
+item,formula,value,unit,evidence,requirements
+cycles_per_word_nominal,input,2,cyc/word,ASSUMPTION,REQ-DMA-001
+slave_ack_max_cycles,input,4,cyc,ASSUMPTION,REQ-BUS-007
+bus_timeout_cycles,input,64,cyc,DECISION,REQ-BUS-003
+fifo_request_threshold_words,input,4,words,ASSUMPTION,REQ-DMA-002
+fifo_high_warn_words,input,24,words,ASSUMPTION,REQ-OBS-002
+dma_run_limit_words,input,32,words,ASSUMPTION,REQ-DMA-005
+jitter_allowance_cycles,input,50,cyc,ASSUMPTION,REQ-DMA-004
+grant_latency_modelled,sum of enumerated terms,10,cyc,CALC,REQ-DMA-003
+grant_latency_budgeted,modelled+jitter,60,cyc,CALC,REQ-DMA-003
+grant_latency_if_timeout_bound,modelled-ackBound+timeout,70,cyc,CALC,REQ-BUS-007
+required_sustained_dma_rate,activeBytesPerLine/linePeriodWorst,20408163.265306123,B/s,CALC,REQ-DMA-001
+required_burst_dma_rate,peakIngressWorst,25000000,B/s,CALC,REQ-DMA-001
+dma_egress_capability,coreHz/cyclesPerWord*4,100000000,B/s,CALC,REQ-DMA-001
+egress_headroom_ratio,egress/ingress,4,ratio,CALC,REQ-DMA-001
+net_drain_rate,egress-ingress,75000000,B/s,CALC,REQ-DMA-002
+peak_fifo_occupancy_bytes,thresholdBytes+ingress*grantLatency,46,B,CALC,REQ-DMA-007
+peak_fifo_occupancy_fraction,peak/usable,0.3709677419354839,fraction,CALC,REQ-DMA-007
+starvation_tolerance_from_empty,usableBytes/peakIngress,0.00000496,s,CALC,REQ-DMA-002
+starvation_tolerance_from_threshold,(usable-threshold)/peakIngress,0.00000432,s,CALC,REQ-DMA-002
+deadline_margin,toleranceFromThreshold-grantLatency,0.00000312,s,CALC,REQ-DMA-004
+video_dma_bus_occupancy,keptWordsPerLine*cycPerWord/(linePeriod*coreHz),0.20408163265306123,fraction,CALC,REQ-BUF-005
+m0_max_blocking,runLimit*cycPerWord/coreHz,0.00000128,s,CALC,REQ-BUS-002
+aggregate_bus_utilization_target,sum of budget lines,0.30984393757503004,fraction,CALC,REQ-DMA-006
+aggregate_bus_utilization_min_core,sum of budget lines,0.51968787515006,fraction,CALC,REQ-DMA-006
+active_line_duty,ingress/egress,0.25,fraction,CALC,REQ-BUF-005
+max_request_threshold_words,(occLimit*usable-ingress*grantLatency)/4,8,words,CALC,REQ-DMA-002
+min_core_hz_functional,sweep: lowest with no overrun,14000000,Hz,CALC,REQ-CLK-001
+min_core_hz_acceptable,sweep: lowest meeting all acceptance limits,41000000,Hz,CALC,REQ-CLK-001
+core_clock_frequency_margin,target/acceptableFloor-1,0.2195121951219512,fraction,CALC,REQ-CLK-001
+degradation_7cyc_60cyc_acceptable,"No REQ-BUS-008: per-word re-arbitration, REQ-BUS-007 ACK bound held",false,bool,CALC,REQ-BUS-007;REQ-BUS-008
+degradation_2cyc_70cyc_acceptable,"No REQ-BUS-007: grant retained, but a slave may stall to the error timeout",true,bool,CALC,REQ-BUS-007;REQ-BUS-008
+degradation_67cyc_70cyc_acceptable,Neither requirement: per-word re-arbitration and timeout-length slave stalls,false,bool,CALC,REQ-BUS-007;REQ-BUS-008
+waitstate_sweep_2cyc_occupancy,keptWordsPerLine*cycPerWord/(linePeriod*coreHz),0.20408163265306123,fraction,CALC,REQ-DMA-001
+waitstate_sweep_3cyc_occupancy,keptWordsPerLine*cycPerWord/(linePeriod*coreHz),0.30612244897959184,fraction,CALC,REQ-DMA-001
+waitstate_sweep_4cyc_occupancy,keptWordsPerLine*cycPerWord/(linePeriod*coreHz),0.40816326530612246,fraction,CALC,REQ-DMA-001
+waitstate_sweep_5cyc_occupancy,keptWordsPerLine*cycPerWord/(linePeriod*coreHz),0.5102040816326531,fraction,CALC,REQ-DMA-001
+spi_utilization_profile_B,sustained/spiLineRate,0.36878751500600243,fraction,CALC,REQ-DMA-008
+spi_utilization_profile_B',sustained/spiLineRate,0.7375750300120049,fraction,CALC,REQ-DMA-008
+criterion_C-BW-1,No whole frame is resident on chip: deepest buffer < one active frame,PASS,bool,CALC,—
+criterion_C-BW-2,SRAM allocation fits the fixed 32 KiB budget,PASS,bool,CALC,—
+criterion_C-BW-3,Selected ring size is the largest safe power-of-two configuration,PASS,bool,CALC,—
+criterion_C-DMA-1,DMA egress capability exceeds worst-case peak ingress,PASS,bool,CALC,—
+criterion_C-DMA-2,Worst-case FIFO occupancy stays below the usable depth (no overrun) with the jitter allowance applied,PASS,bool,CALC,—
+criterion_C-DMA-3,Worst-case FIFO occupancy stays within the 50.0 % acceptance limit,PASS,bool,CALC,—
+criterion_C-DMA-4,Video-DMA bus occupancy stays within the REQ-BUF-005 limit at the nominal SRAM assumption,PASS,bool,CALC,—
+criterion_C-DMA-5,Aggregate bus utilization at the target core clock stays within the budget,PASS,bool,CALC,—
+criterion_C-DMA-6,Egress headroom meets the minimum acceptable ratio at the reference worst case,PASS,bool,CALC,—
+criterion_C-DMA-7,Drain-request threshold is at or below the bound imposed by the occupancy acceptance limit,PASS,bool,CALC,—
+criterion_C-DMA-8,Selected clk_core target is at or above the acceptance floor derived from the service model,PASS,bool,CALC,—
+criterion_C-DMA-9,"The ADR-0002 25 MHz ""minimum functional"" claim is functionally correct (no overrun)",PASS,bool,CALC,—
+criterion_C-DMA-10,NEGATIVE: removing grant retention (REQ-BUS-008) must break an acceptance limit,PASS,bool,CALC,—
+criterion_C-DMA-11,NEGATIVE: removing the slave ACK bound (REQ-BUS-007) must exhaust the jitter allowance,PASS,bool,CALC,—
+criterion_C-DMA-12,NEGATIVE: removing both requirements must be a hard throughput failure,PASS,bool,CALC,—
+criterion_C-EGR-1,Profile B SPI link utilization within limit,PASS,bool,CALC,—
+criterion_C-PPA-1,Programmed clock uncertainty covers the sum of enumerated uncertainty terms,PASS,bool,CALC,—
+criterion_C-PPA-2,clk_core period leaves a workable logic budget after uncertainty and required slack,PASS,bool,CALC,—
+criterion_C-PPA-3,Video port input timing is feasible against the assumed sensor valid window,PASS,bool,CALC,—
+criterion_C-PPA-4,Estimated core area within the REQ-PPA-002 threshold (over UNVERIFIED macro area — OI-1),PASS,bool,CALC,—

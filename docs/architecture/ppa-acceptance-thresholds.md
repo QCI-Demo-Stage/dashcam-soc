@@ -4,9 +4,9 @@
 | --- | --- |
 | Document ID | ARCH-PPA-001 |
 | Version | 0.1 |
-| Status | **Proposed / preliminary** — awaiting Architecture Freeze gate approval and confirmation by the feasibility-analysis story |
+| Status | **Proposed / preliminary** — awaiting Architecture Freeze gate approval. The feasibility-analysis story has now reported against these thresholds; see [§5](#5-feasibility-record-confirmation-status) |
 | Derived from | [ADR-0001](adr/ADR-0001-video-input-interface-and-buffer-strategy.md), [ADR-0002](adr/ADR-0002-control-bus-peripheral-and-clock-baseline.md) |
-| Requirements | REQ-PPA-001 … REQ-PPA-007 |
+| Requirements | REQ-PPA-001 … REQ-PPA-008 |
 
 ## 1. How to read this document
 
@@ -135,6 +135,23 @@ and investigated. It must be revised once library data is available (OI-1).
 | CDC/RDC analysis | Zero unwaived violations; every waiver maps to an entry in the CDC table (ADR-0002 §6.2) | Fixed |
 | Reproducibility | Full run reproducible from archived scripts, tool versions, and configuration | Fixed |
 
+### REQ-PPA-008 — Clock uncertainty and timing-exception policy
+
+Added by the feasibility record (D-031).
+
+| Item | Threshold | Class |
+| --- | --- | --- |
+| Programmed `clk_core` clock uncertainty | ≥ the sum of the enumerated terms: external oscillator jitter (0.10 ns `[EST]`) + post-CTS skew allowance (0.25 ns `[EST]`) + OCV/derate allowance (0.15 ns `[EST]`) = **0.50 ns** | `[EST]` |
+| Period budget left for logic at 50 MHz after uncertainty and the REQ-PPA-001 slack requirement | **18.50 ns of 20.00 ns** (7.5 % overhead) | `[CALC]` |
+| Permitted timing exceptions | **Only** CDC-1 … CDC-4 and RDC-1 (ADR-0002 §6.2). Any additional exception requires written justification and architecture-owner approval | Fixed |
+| Video port input timing | On-chip setup+hold budget of 9.50 ns at 25 MHz, against an assumed 10 ns sensor data-valid window | `[EST]`, unverified — **OI-9** |
+
+Transparency note: the programmed 0.50 ns currently **exactly equals** the sum of
+the enumerated terms, leaving no allowance for uncertainty sources not enumerated.
+Raising it to 0.75 ns would cost 1.25 % of the period and is **recommended** by
+[FEAS-PPA-001 §2.3](../feasibility/ppa-validation-assumptions-and-handoff.md#23-period-budget-after-uncertainty),
+but is left as an architecture-owner decision.
+
 ## 3. Failure handling
 
 If any threshold cannot be met, the sequence is:
@@ -152,3 +169,46 @@ If any threshold cannot be met, the sequence is:
 Each threshold traces upward to the operating-assumptions baseline and downward
 to the feasibility-analysis and physical-closure evidence that will confirm it;
 see [requirement-register-and-traceability.md](../requirements/requirement-register-and-traceability.md).
+
+## 5. Feasibility-record confirmation status
+
+§1 of this document requires that every `[EST]` figure "**must** be confirmed or
+revised by the feasibility-analysis story before Architecture Freeze". That story
+has now run and is recorded as
+[FEAS-REC-001](../feasibility/feasibility-record.md). This section reports what it
+could and could not confirm.
+
+> **It confirmed no `[EST]` area or power figure**, because doing so requires a
+> selected PDK, cell library, and SRAM macro, and requires running the physical
+> flow. **No physical-implementation flow has been executed, configured,
+> scheduled, or triggered**, and its prerequisites — repository reference, branch,
+> PDK configuration, tool access — are all unsatisfied. Five of the seven original
+> thresholds therefore remain unconfirmed.
+
+| Threshold | Class | Verdict | Detail |
+| --- | --- | --- | --- |
+| REQ-PPA-001 timing | Target | **Not confirmable** — needs STA (OI-2) | The *period budget* is confirmed workable (18.50 ns for logic) and the 50 MHz target is confirmed **justified by the service model**: the derived acceptance floor is 41 MHz, giving 22 % frequency margin |
+| REQ-PPA-002 area | `[EST]` | **Not confirmable** | Arithmetic is self-consistent (1.310 mm² against a 1.500 mm² threshold), but SRAM macros are **73.3 %** of that total and rest on a placeholder. **OI-1 gates any area conclusion.** No "the design fits" claim is supportable |
+| REQ-PPA-003 memory | Fixed | **Confirmed** | Allocation closes exactly: 16 KiB ring + 8 KiB scratch + 8 KiB reserve = 32 KiB. 16 KiB is confirmed as the **largest safe** ring. Slack is **zero** — new open item OI-7 |
+| REQ-PPA-004 power | `[EST]` | **Not confirmable** | No library or macro power data exists. Method requirements strengthened: a power figure must cite the Profile B activity file it used, which in turn requires working RTL simulation |
+| REQ-PPA-005 throughput | `[CALC]` | **Confirmed and refined** | Two figures revised for worst case: sustained DMA requirement **19.6 → 20.41 MB/s** (CR-F-001) and CDC-FIFO drain deadline **5.33 → 4.96 µs** (CR-F-002). Design still passes with 4.00× egress headroom, 37.1 % worst-case FIFO occupancy, and 20.5 % bus occupancy |
+| REQ-PPA-006 physical verification | Fixed | **Not confirmable** | Requires flow execution. Observation points defined in FEAS-PPA-001 §5.6 |
+| REQ-PPA-007 robustness | `[EST]` | **Not confirmable** | Requires a floorplan. Implied die area computed at 2.620 mm². Two **process** risks added (PR-6, PR-10): a power number without a stated activity source, and timing exceptions added during closure — both produce passing reports that are not true |
+| REQ-PPA-008 clock uncertainty | `[EST]` | **New**, added by this record | See §REQ-PPA-008 above |
+
+### 5.1 Change requests raised against this document's inputs
+
+| CR | Against | Change | Status |
+| --- | --- | --- | --- |
+| CR-F-001 | Ingress rate in ARCH-OAB-001 §3.1 / ADR-0001 §6 | Peak **25.00 MB/s** at the timed-maximum pclk; sustained service requirement **20.41 MB/s**; retain 18.43 MB/s labelled as the *nominal frame average* | **Proposed — not approved** |
+| CR-F-002 | 5.33 µs drain deadline in ADR-0001 §6 / REQ-BUF-005 | **4.96 µs** absolute, **4.32 µs** from the drain-request threshold | **Proposed — not approved** |
+| CR-F-003 | "25 MHz minimum functional" in ADR-0002 §6.1/§6.4 | Split into a **14 MHz functional floor** and a **41 MHz acceptance floor**; label 25 MHz a degraded fallback with its two breached limits stated | **Proposed — not approved** |
+
+### 5.2 Additional levers now quantified
+
+§3 lists the failure-handling levers qualitatively. FEAS-PPA-001 §6.2 quantifies
+the consequence of each, and adds one caution worth repeating here: against the
+highest-impact risk — SRAM macro area exceeding the placeholder — **only the
+ring-reduction and total-SRAM-reduction levers act on macro area at all**.
+Reducing `clk_core`, reducing the peripheral count, or deepening the FIFO does not
+help, and deepening the FIFO makes the area problem worse.

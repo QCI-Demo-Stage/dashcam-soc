@@ -36,6 +36,9 @@ in the ADRs and the decision log:
 - [Video input timing and pixel-qualification contract](interface-contracts/video-input-timing-contract.md)
 - [Preliminary PPA acceptance thresholds](ppa-acceptance-thresholds.md)
 - [Requirement register additions and traceability](../requirements/requirement-register-and-traceability.md)
+- [Feasibility record (FEAS-REC-001)](../feasibility/feasibility-record.md) — the
+  quantitative verification of these assumptions, including three change requests
+  against figures published below
 
 ## 2. Status, evidence class, and open items (transparency statement)
 
@@ -72,6 +75,20 @@ and must not be removed when the document is reviewed:
 | OI-4 | Confirm availability of a DVP-style (parallel) sensor for the hardware demonstration profile, or accept simulation/FPGA-only demonstration | System lead | Architecture Freeze |
 | OI-5 | Confirm the external clock sources (24 MHz pixel clock source, core clock source, 32.768 kHz always-on clock) are available on the demonstration board | System lead | Architecture Freeze |
 | OI-6 | Confirm that a CPU-less FSM control plane is acceptable, i.e. that the project's "firmware" deliverables may be host-driven register sequences over the UART bridge rather than on-chip software (see [ADR-0002 §4.2](adr/ADR-0002-control-bus-peripheral-and-clock-baseline.md#42-selected-control-plane)) | Architecture owner | Architecture Freeze |
+
+Open items **OI-7 … OI-10** were added by the feasibility record and are listed in
+[FEAS-REC-001 §6.1](../feasibility/feasibility-record.md#61-new-open-items):
+zero slack in the SRAM budget, reconciling the bus-occupancy limit with SRAM wait
+states, the sensor data-valid window, and the absence of any DFT budget. They must
+be merged into the table above at Architecture Freeze.
+
+**Figures below that the feasibility record has revised.** Change requests
+CR-F-001 … CR-F-003 ([FEAS-REC-001 §6.2](../feasibility/feasibility-record.md#62-proposed-change-requests-against-the-baseline))
+propose corrections to the ingress rate in §3.1, the CDC-FIFO drain deadline in
+ADR-0001 §6, and the "25 MHz minimum functional" clock claim in §3.2. None is
+approved. Until they are decided, treat those three figures as **known to be
+optimistic** and use the corrected values from the feasibility record for any
+service or margin analysis.
 
 ## 3. Baseline at a glance
 
@@ -168,7 +185,8 @@ reasons are recorded in [ADR-0002](adr/ADR-0002-control-bus-peripheral-and-clock
 | Downstream activity | What it must take from here |
 | --- | --- |
 | Top-level SoC architecture | Block list, bus topology, master/slave roles, address-map allocation policy, interrupt allocation, clock/reset domains |
-| Feasibility analysis | SRAM budget, bandwidth arithmetic, clock targets, preliminary PPA thresholds, open items OI-1/OI-2 |
+| Feasibility analysis | SRAM budget, bandwidth arithmetic, clock targets, preliminary PPA thresholds, open items OI-1/OI-2 — **delivered as [FEAS-REC-001](../feasibility/feasibility-record.md)** |
+| Physical-flow epic | Clock targets and uncertainty budget, PPA thresholds, and the observation points, risk register and **unsatisfied prerequisite register** in [FEAS-PPA-001](../feasibility/ppa-validation-assumptions-and-handoff.md) |
 | Microarchitecture and verification planning | Video timing contract, error/status semantics, CDC list, register conventions |
 | RTL planning | Parameter list, block partitioning, protocol rules, decimation and overflow behaviour |
 

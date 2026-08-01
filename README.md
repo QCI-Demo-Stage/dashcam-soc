@@ -31,7 +31,40 @@ implementable without external memory or hardened camera PHYs:
 
 All of it is **Proposed**, pending the Architecture Freeze gate review.
 
-Start at [`docs/README.md`](docs/README.md).
+### Feasibility analysis
+
+The operating assumptions have now been converted into a **quantitative
+feasibility record** proving the reference mode can run without external memory:
+
+| Result | Value |
+| --- | --- |
+| Peak input data rate (worst case) | 25.00 MB/s |
+| Sustained DMA service requirement | 20.41 MB/s |
+| DMA egress capability / headroom | 100.00 MB/s / 4.00× |
+| Maximum acceptable DMA service latency | 4.32 µs (216 `clk_core` cycles) |
+| Worst-case CDC-FIFO occupancy | 37.1 % of usable depth |
+| Aggregate bus utilization | 31.0 % of a 40 % budget |
+| Active frame memory vs SRAM budget | 600 KiB vs 32 KiB — **18.75× over**, hence limited streaming |
+| Largest safe ring buffer | 16 KiB (12.8 lines, 2.7 % of a frame) |
+| `clk_core` acceptance floor | 41 MHz — the 50 MHz target has 22 % margin |
+| Machine-evaluated feasibility criteria | **20 of 20 pass** |
+
+The `[CALC]` figures come from an [executable workbook](tools/feasibility/), so
+they can be regenerated and diffed rather than trusted:
+
+```sh
+node --experimental-strip-types tools/feasibility/report.ts
+```
+
+**Nothing above is a measurement.** No RTL exists yet, and **no physical-implementation
+flow has been run** — no OpenLane, OpenROAD, or equivalent execution has been
+performed, configured, scheduled, or triggered. Its prerequisites (repository
+reference, branch, PDK configuration, tool access) are all unsatisfied, and area
+and power figures remain unverified engineering estimates dominated by an
+unselected SRAM macro.
+
+Start at [`docs/README.md`](docs/README.md), or go directly to the
+[feasibility record](docs/feasibility/feasibility-record.md).
 
 ## Explicit exclusions
 

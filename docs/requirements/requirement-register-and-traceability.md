@@ -24,6 +24,25 @@ repository had no prior commits when this baseline was authored). Consequently:
 - Requirement *statements* are normative once approved; the ADRs hold the
   rationale and must not be treated as requirements themselves.
 
+**Additions by the feasibility record.** §12 (REQ-DMA-*, REQ-OBS-*), REQ-BUS-007,
+REQ-BUS-008 and REQ-PPA-008 were added by
+[FEAS-REC-001](../feasibility/feasibility-record.md). Two of them warrant explicit
+attention at review:
+
+- **REQ-BUS-007** places a new obligation on **every** bus slave, not only on the
+  DMA. It is the highest-priority adoption decision arising from the feasibility
+  analysis.
+- **REQ-BUS-008** formalizes an assumption already implicit in ADR-0002 §3.1's
+  1.28 µs blocking derivation, so it is a clarification rather than a new
+  constraint.
+
+That record also raises three change requests (CR-F-001…003) against published
+figures in ARCH-OAB-001, ADR-0001 and ADR-0002. Until those are decided, the
+figures in this register that CR-F-001 and CR-F-002 touch — the ingress rate in
+REQ-VID-006 and the drain deadline in REQ-BUF-005 — are **known to be optimistic**
+and the corrected values are in
+[FEAS-BW-001 §4.2](../feasibility/capture-bandwidth-and-buffer-budget.md#42-confirmation-of-the-baselines-published-figures).
+
 Verification-method codes: **I** = inspection/review, **A** = analysis
 (arithmetic or budget), **S** = simulation (directed and/or constrained-random),
 **F** = formal / structural tooling (lint, CDC, RDC), **P** = physical-flow report
@@ -84,6 +103,8 @@ Verification-method codes: **I** = inspection/review, **A** = analysis
 | REQ-BUS-004 | Address decoding shall use 4 KiB granularity with region selected by `ADR[31:28]` and block by `ADR[15:12]`. No address aliasing shall exist; all decoded bits shall be compared. | D-016 | S |
 | REQ-BUS-005 | Arbitration shall not be round-robin or otherwise capable of delaying a video-DMA request beyond the CDC-FIFO drain deadline of REQ-BUF-005. | D-014 | A, S |
 | REQ-BUS-006 | Bus error events (unmapped, illegal width, timeout) shall raise the `sys_bus_timeout` interrupt and be recorded with the faulting address in a status register. | D-015 | S |
+| REQ-BUS-007 | Every bus slave shall acknowledge a Wishbone Classic Standard single cycle within 4 `clk_core` cycles in normal operation. No slave shall insert wait states whose duration depends on another clock domain, on an external interface, or on data availability; such operations shall be **posted** (the bus cycle completes immediately and completion is reported by status and/or interrupt). The 64-cycle timeout of REQ-BUS-003 is an error backstop and shall not be relied on as a service bound. | D-029 | A, S, F |
+| REQ-BUS-008 | The arbiter shall retain the current master's grant for as long as that master asserts `CYC`. The video DMA shall drain the CDC FIFO in uninterrupted multi-word runs and shall limit a single run to 32 words, bounding worst-case M0 blocking at 1.28 µs at 50 MHz. | D-029 | A, S |
 
 ## 7. Peripheral requirements
 
@@ -133,8 +154,44 @@ Verification-method codes: **I** = inspection/review, **A** = analysis
 | REQ-PPA-005 | Throughput acceptance per PPA §REQ-PPA-005, including zero dropped frames in the declared profiles and verified overflow recovery under deliberate starvation. | D-009 | A, S |
 | REQ-PPA-006 | Physical-verification acceptance (DRC/LVS/antenna/density clean, waivers documented, LVS waiver-free) per PPA §REQ-PPA-006. | D-028 | P |
 | REQ-PPA-007 | Implementation-robustness acceptance (≤ 50 % first-iteration utilization, lint/CDC/RDC clean, reproducible run) per PPA §REQ-PPA-007. | D-028 | F, P |
+| REQ-PPA-008 | The SDC shall program a `clk_core` clock uncertainty of at least the sum of the enumerated uncertainty terms (external oscillator jitter, post-CTS skew allowance, on-chip-variation allowance). Permitted timing exceptions shall be limited to the enumerated crossings CDC-1…CDC-4 and RDC-1; any additional exception requires written justification and architecture-owner approval. | D-031 | I, P |
 
-## 12. Flow and PDK requirements
+## 12. DMA service and observability requirements
+
+Added by the feasibility record
+([FEAS-REC-001](../feasibility/feasibility-record.md)). These requirements are
+**Proposed**; they quantify obligations that the operating-assumptions baseline
+stated qualitatively, or that its own arithmetic implied without stating.
+
+### 12.1 DMA service
+
+| ID | Requirement | Source | Method |
+| --- | --- | --- | --- |
+| REQ-DMA-001 | The video DMA shall sustain at least **20.41 MB/s** (one active line's payload per line period at the timed-maximum `vid_pclk`) and shall be capable of at least **25.00 MB/s** instantaneous burst egress. Egress capability shall exceed worst-case peak ingress by at least **2.00×**. | D-029 | A, S, P |
+| REQ-DMA-002 | The DMA shall raise a FIFO drain request at a configurable or fixed occupancy threshold not exceeding **8 words**; the baseline threshold shall be **4 words**. Worst-case FIFO occupancy shall remain strictly below the usable FIFO depth under all declared profiles. | D-029 | A, S |
+| REQ-DMA-003 | The enumerated worst-case latency from CDC-FIFO occupancy crossing the drain threshold to the DMA's first data phase shall not exceed **10 `clk_core` cycles**, comprising pointer synchronization, DMA request issue, arbiter decision, and completion of one in-flight low-priority bus cycle. | D-029 | A, S |
+| REQ-DMA-004 | A service-jitter allowance of **50 `clk_core` cycles** shall be carried on top of REQ-DMA-003, giving a total budgeted grant latency of **60 cycles (1.20 µs at 50 MHz)**. The maximum acceptable service latency before CDC-FIFO overflow is **4.32 µs (216 `clk_core` cycles at 50 MHz)**, measured from the drain-request threshold. | D-029 | A, S |
+| REQ-DMA-005 | A single uninterrupted DMA drain run shall be limited to **32 words**. | D-029 | A, S |
+| REQ-DMA-006 | Aggregate bus utilization across all masters shall not exceed **40 %** of `clk_core` bandwidth. Within that, the CSU/host master (M0) is allocated no more than **10 %**; host-side register-access sequences shall be written to respect that allocation. | D-029 | A, S |
+| REQ-DMA-007 | Worst-case observed CDC-FIFO occupancy shall not exceed **50 % of usable depth** in any declared profile. Meeting "no overflow" alone shall not be accepted as meeting this requirement. | D-029 | A, S, P |
+| REQ-DMA-008 | Egress link utilization shall not exceed **80 %** of the link's line rate in any continuous silicon profile. | D-029 | A, S |
+| REQ-DMA-009 | Error recovery shall distinguish two classes. **Self-recovering:** CDC-FIFO overflow, ring overflow, and all VFE frame-fatal errors shall discard to the end of the current frame and resynchronize automatically at the next frame boundary without host intervention. **Host-intervention required:** a DMA bus error or bus timeout shall abort the frame, disarm capture, and leave capture disarmed until the host re-arms it, so that a misconfigured DMA cannot generate an unbounded error storm at frame rate. | D-029 | S |
+
+### 12.2 Observability instrumentation
+
+These exist so that the service margins asserted by REQ-DMA-001…008 are
+**measurable** rather than only predicted. Without them, six of the pass/fail
+criteria in [FEAS-DMA-001 §8](../feasibility/dma-service-and-arbitration-budget.md#8-measurable-no-overrun-criteria-passfail)
+have no silicon evidence path, and a counter of overflow *events* only reports that
+the margin already reached zero.
+
+| ID | Requirement | Source | Method |
+| --- | --- | --- | --- |
+| REQ-OBS-001 | The VFE shall provide a readable `FIFO_HWM` register recording the maximum CDC-FIFO occupancy observed since the last clear, and the DMA shall provide an equivalent `RING_HWM` register for ring fill level. Both shall saturate rather than wrap and shall be cleared only by explicit write or reset. | D-030 | S, P |
+| REQ-OBS-002 | The DMA shall provide a readable `GRANT_LAT_MAX` register recording the maximum observed latency in `clk_core` cycles from drain-request assertion to first data phase, and a `STATUS.FIFO_HIGH` bit set when CDC-FIFO occupancy reaches 75 % of usable depth. | D-030 | S, P |
+| REQ-OBS-003 | The DMA shall provide a `DMA_BUSY_CYC` saturating counter of `clk_core` cycles during which it held the bus grant, so that bus-occupancy compliance with REQ-BUF-005 and REQ-DMA-006 can be measured in silicon and not only in simulation. | D-030 | S, P |
+
+## 13. Flow and PDK requirements
 
 | ID | Requirement | Source | Method |
 | --- | --- | --- | --- |
@@ -144,7 +201,7 @@ Verification-method codes: **I** = inspection/review, **A** = analysis
 | REQ-FLW-004 | The design shall use a single core supply and a single IO supply, with no multi-Vdd, power gating, or retention. | D-024 | I, P |
 | REQ-FLW-005 | On-chip memory shall use only open-PDK/open-compiler SRAM macros. No third-party or encrypted IP shall be integrated. | D-006 | I |
 
-## 13. Traceability matrix
+## 14. Traceability matrix
 
 Downstream columns are **planned** artifacts; they are populated as those
 artifacts are created. "—" means the requirement is satisfied by documentation or
@@ -165,13 +222,18 @@ flow evidence rather than a specific RTL block.
 | REQ-CLK-001, 002, 004 | D-020, D-021, D-024 | `clkrst_mgr` | Multi-frequency simulation set | STA/SDC review, clock-tree report |
 | REQ-RST-001 … 003 | D-019, D-023 | `clkrst_mgr`, `wdt_aon` | Reset-release, reset-cause, and watchdog-bite tests | RDC report |
 | REQ-PPA-001 … 007 | D-028 | whole SoC | Throughput regressions | STA, area, power, DRC/LVS, utilization reports |
+| REQ-PPA-008 | D-031 | whole SoC | — (constraint review) | SDC review, post-CTS skew report, post-route STA |
+| REQ-BUS-007, 008 | D-029 | `wb_arbiter`, every slave, `wdt_aon` shadow, `uart`, `i2c_master`, `spi_master` | Slave ACK-latency assertion per slave; arbitration worst-case test; posted-access tests | Bus-monitor occupancy report |
+| REQ-DMA-001 … 009 | D-029 | `video_dma`, `wb_arbiter` | Criteria P1–P17 and negative criteria N1–N8 of FEAS-DMA-001 §8 | Bus-occupancy and latency reports |
+| REQ-OBS-001 … 003 | D-030 | `vfe_status`, `video_dma` | High-water-mark and grant-latency read-back tests; cross-check against the golden model | Silicon margin measurement |
 | REQ-FLW-001 … 005 | Epic scope, D-021, D-024 | whole SoC | Tool-version-pinned reproducible run | Release archive checklist |
 
-## 14. Consumption by downstream stories
+## 15. Consumption by downstream stories
 
 | Story | Requirements it must treat as fixed input |
 | --- | --- |
 | Top-level SoC architecture | REQ-BUS-002/004, REQ-INT-001/003, REQ-CLK-001, REQ-RST-001, REQ-PER-001…007 (block list, address map, interrupt map) |
-| Feasibility analysis | REQ-BUF-002/005, REQ-VID-006, REQ-CLK-001, REQ-PPA-001…007, open items OI-1, OI-2 |
-| Microarchitecture and verification planning | Video timing contract in full, REQ-VID-003/004/007/008/010, REQ-CLK-003, REQ-CTL-004 |
-| RTL planning | Parameter set (`VID_WIDTH`, `VID_HEIGHT`, `VID_BYTES_PER_PIXEL`, `VFE_FIFO_DEPTH`, `RING_BYTES`), block list, REQ-BUS-001/003, REQ-FLW-002 |
+| Feasibility analysis | REQ-BUF-002/005, REQ-VID-006, REQ-CLK-001, REQ-PPA-001…007, open items OI-1, OI-2 — **delivered as [FEAS-REC-001](../feasibility/feasibility-record.md)**, which adds REQ-DMA-001…009, REQ-OBS-001…003, REQ-BUS-007/008, REQ-PPA-008 and open items OI-7…OI-10 |
+| Microarchitecture and verification planning | Video timing contract in full, REQ-VID-003/004/007/008/010, REQ-CLK-003, REQ-CTL-004, **REQ-DMA-002/003/005/009, REQ-OBS-001…003, REQ-BUS-007/008** |
+| RTL planning | Parameter set (`VID_WIDTH`, `VID_HEIGHT`, `VID_BYTES_PER_PIXEL`, `VFE_FIFO_DEPTH`, `RING_BYTES`), block list, REQ-BUS-001/003, REQ-FLW-002, **drain-request threshold of 4 words (REQ-DMA-002)** |
+| Physical-flow epic | REQ-PPA-001…008, the observation points and risk register of [FEAS-PPA-001](../feasibility/ppa-validation-assumptions-and-handoff.md) — **and its prerequisite register, which is entirely unsatisfied** |
