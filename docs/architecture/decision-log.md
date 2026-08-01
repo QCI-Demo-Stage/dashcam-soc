@@ -5,7 +5,7 @@
 | Document ID | ARCH-LOG-001 |
 | Version | 0.1 |
 | Status | Living document. Entries below are **Proposed** pending the Architecture Freeze gate. |
-| Scope of this revision | Decisions produced by the story *Select Feasible Reference SoC Operating Assumptions* (`5075aab8-b64a-46ff-bce3-e5d9e93a7974`) |
+| Scope of this revision | D-001 … D-028: story *Select Feasible Reference SoC Operating Assumptions* (`5075aab8-b64a-46ff-bce3-e5d9e93a7974`). D-029 … D-032: story *Demonstrate Video, Memory, DMA, and Preliminary PPA Feasibility* (`d02c9a26-2c88-4971-b331-e68b693f2beb`) |
 | Log date for all entries in this revision | 2026-08-01 |
 
 Rules for this log:
@@ -52,6 +52,10 @@ Rules for this log:
 | D-026 | Register conventions | OpenTitan comportability-style `INTR_STATE`/`INTR_ENABLE`/`INTR_TEST`, explicit access classes, one machine-readable register source of truth, sticky status, saturating counters | Hand-written register files and separately maintained documentation | Divergence between RTL, documentation, and host scripts is the most common integration defect in register-driven SoCs | ADR-0002 §4.4 | REQ-CTL-004 | None expected | Proposed |
 | D-027 | Reference conventions | Adopt OpenTitan (<https://github.com/lowRISC/opentitan>) as the convention reference for block structure, documentation, CDC discipline, and AON watchdog behaviour, while diverging on bus protocol (D-013) and control plane (D-017) — divergences documented | Designing conventions from scratch; adopting OpenTitan wholesale including TL-UL and Ibex | Borrowing conventions from a silicon-proven open design is cheaper and more reviewable than inventing them; wholesale adoption would import a tooling stack disproportionate to this scope | ADR-0002 §2.2 | REQ-CTL-004 | — | Proposed |
 | D-028 | PPA thresholds | Preliminary thresholds REQ-PPA-001…007, each labelled with its evidence class (`[EST]`/`[CALC]`/Fixed) | Publishing thresholds without evidence class; deferring thresholds entirely to the physical phase | Downstream feasibility work needs numeric targets, but unlabelled estimates get mistaken for measurements | [ppa-acceptance-thresholds.md](ppa-acceptance-thresholds.md) | REQ-PPA-001…007 | Feasibility analysis results (OI-1, OI-2) | Proposed |
+| D-029 | DMA service and arbitration contract | Bounded slave ACK latency of 4 `clk_core` cycles in normal operation with posted cross-domain/external-interface accesses (REQ-BUS-007); arbiter grant retained while `CYC` is asserted, drain runs capped at 32 words (REQ-BUS-008); quantified service budget REQ-DMA-001…009 | Relying on the 64-cycle error timeout as the service bound; per-word re-arbitration; sizing the DMA from the frame-average rate; accepting "no overflow" as sufficient without an occupancy limit | A service budget cannot be built on an error threshold. Removing both properties collapses egress to 2.98 MB/s against a 25.00 MB/s requirement; removing grant retention alone cuts headroom from 4.00× to 1.14× and raises bus occupancy to 71.5 % | [FEAS-DMA-001](../feasibility/dma-service-and-arbitration-budget.md) | REQ-BUS-007, REQ-BUS-008, REQ-DMA-001…009 | A bus master is added; SRAM wait states exceed one (OI-8); `clk_core` target changes | Proposed |
+| D-030 | Margin observability | Provide `FIFO_HWM`, `RING_HWM`, `GRANT_LAT_MAX`, `STATUS.FIFO_HIGH` and `DMA_BUSY_CYC` instrumentation | Relying only on overflow-event counters; measuring margin in simulation only | An overflow counter reports that margin already reached zero, never how much margin remained. Six pass/fail criteria have no silicon evidence path without this instrumentation, so the service analysis would be permanently unfalsifiable in silicon | [FEAS-DMA-001 §9.3](../feasibility/dma-service-and-arbitration-budget.md#93-observability-requirements-this-analysis-makes-necessary) | REQ-OBS-001…003 | Area pressure makes the registers unaffordable (they are ~3 registers and 2 comparators) | Proposed |
+| D-031 | Clock-uncertainty and timing-exception policy | Program `clk_core` clock uncertainty as at least the sum of enumerated jitter, skew and OCV terms; restrict permitted timing exceptions to CDC-1…CDC-4 and RDC-1, with any addition requiring written justification and architecture-owner approval | Leaving uncertainty to tool defaults; allowing closure-driven exception additions | An unconstrained exception list lets a real violation be closed by waiving the path, which produces a passing report that is not true — a worse outcome than a failing report | [FEAS-PPA-001 §2](../feasibility/ppa-validation-assumptions-and-handoff.md#2-preliminary-timing-targets-and-clock-uncertainty-assumptions) | REQ-PPA-008 | Measured post-CTS skew exceeds the 0.25 ns allowance; a new clock domain is added | Proposed |
+| D-032 | Physical-flow handoff is analytical only | Deliver PPA constraints, observation points, risks and fallback levers as an analytical handoff, and record the repository/branch/PDK/tool prerequisites as an explicit **unsatisfied** external gate on any execution | Implying that a flow run is pending or assigned; producing placeholder "results"; selecting a PDK or macro unilaterally | No repository reference, PDK configuration, or tool access was supplied, and no RTL exists. Recording an intended owner is not the same as making an assignment, and a placeholder result is indistinguishable from a real one once quoted | [FEAS-PPA-001 §7](../feasibility/ppa-validation-assumptions-and-handoff.md#7-external-prerequisites-for-physical-flow-execution) | REQ-PPA-001…008 | Prerequisites PQ-1…PQ-11 are supplied by a human owner | Proposed |
 
 ## 2. Rejected-alternative summary (quick reference)
 
@@ -71,6 +75,12 @@ Rules for this log:
 | On-chip PLL / oscillator | D-021 | Analog content |
 | Clock gating, power gating, retention, multi-Vdd | D-024 | Flow and verification risk without a driving requirement |
 | Vectored/nested interrupt controller, edge-sensitive sources | D-025 | Complexity and error-proneness |
+| Error timeout used as the DMA service bound | D-029 | A service budget cannot rest on an error threshold |
+| Per-word bus re-arbitration | D-029 | Cuts egress headroom to 1.14× and raises bus occupancy to 71.5 % |
+| Frame-average rate used for DMA sizing | D-029 | Understates the sustained requirement by 6.3 % |
+| Overflow-event counters as the only margin evidence | D-030 | Report that margin hit zero, never how much remained |
+| Tool-default clock uncertainty; open-ended timing exceptions | D-031 | Produces passing reports that are not true |
+| Implying or scheduling a physical-flow run without prerequisites | D-032 | No repository reference, PDK, tool access, or RTL exists |
 
 ## 3. Change-control hooks
 
@@ -84,3 +94,9 @@ before it may enter the design, per the epic's change-control rules:
    D-022).
 5. Relaxing any PPA threshold (D-028).
 6. Increasing the on-chip SRAM budget above 32 KiB (D-006).
+7. Relaxing the DMA service budget, the bus-utilization budget, or the CDC-FIFO
+   occupancy limit (D-029); or weakening the slave ACK bound or grant-retention
+   rule (REQ-BUS-007, REQ-BUS-008).
+8. Adding a timing exception beyond CDC-1…CDC-4 and RDC-1 (D-031).
+9. Consuming the 8 KiB on-chip SRAM reserve, which is the project's only remaining
+   memory contingency now that the budget has zero slack (OI-7).

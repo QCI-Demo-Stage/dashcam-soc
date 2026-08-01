@@ -1,0 +1,5 @@
+# Node tooling artifacts (the feasibility workbook runs without dependencies;
+# they are only needed for the optional `tsc` type-check).
+node_modules/
+package-lock.json
+*.tsbuildinfo
